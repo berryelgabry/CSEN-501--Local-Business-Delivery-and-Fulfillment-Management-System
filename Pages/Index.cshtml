@@ -1,10 +1,86 @@
-﻿@page
-@model IndexModel
+@page
+@inject Db db
 @{
-    ViewData["Title"] = "Home page";
+    ViewData["Title"] = "Welcome";
+    int Count(string sql) { try { return Convert.ToInt32(db.Scalar(sql) ?? 0); } catch { return 0; } }
+    var businesses = Count("SELECT COUNT(*) FROM Business WHERE status = 'Active'");
+    var zones = Count("SELECT COUNT(*) FROM dbo.h_ZoneList");
+    var riders = Count("SELECT COUNT(*) FROM Rider");
+    var orders = Count("SELECT COUNT(*) FROM Orders");
 }
 
-<div class="text-center">
-    <h1 class="display-4">Welcome</h1>
-    <p>Learn about <a href="https://learn.microsoft.com/aspnet/core">building Web apps with ASP.NET Core</a>.</p>
+<section class="landing-hero">
+    <div>
+        <span class="eyebrow">Restaurants and pharmacies, delivered by local riders</span>
+        <h1>Everything nearby,<br /><span>at your door.</span></h1>
+        <p class="lead">Order from businesses in your zone, follow every delivery step by step, and pay with your wallet, a card or cash.</p>
+        <div class="cta-row">
+            <a class="btn btn-lg" href="/Register?role=Customer">Order now</a>
+            <a class="btn btn-lg btn-outline" href="/Login?role=Customer">Log in</a>
+        </div>
+        <ul class="checks">
+            <li>Live order tracking</li>
+            <li>Fair zone-based fees</li>
+            <li>Verified local riders</li>
+        </ul>
+    </div>
+
+    <div class="tracker" aria-hidden="true">
+        <div class="tracker-head"><b>Example order</b><span class="pill">On the way</span></div>
+        <div class="eta">Arriving in ~18 min</div>
+        <div class="steps">
+            <div class="step done"><i></i>Placed</div>
+            <div class="step now"><i></i>Picked up</div>
+            <div class="step"><i></i>Delivered</div>
+        </div>
+        <div class="rider-row">
+            <div class="avatar">K</div>
+            <div>Your rider<small>Motorbike, your zone</small></div>
+            <span class="star">4.9 ★</span>
+        </div>
+    </div>
+</section>
+
+<section class="stats">
+    <div class="stat"><b>@businesses</b><span>Active businesses</span></div>
+    <div class="stat"><b>@zones</b><span>Delivery zones</span></div>
+    <div class="stat"><b>@riders</b><span>Riders</span></div>
+    <div class="stat"><b>@orders</b><span>Orders placed</span></div>
+</section>
+
+<h2 class="section-title">How it works</h2>
+<p class="section-sub">From craving to doorstep in three steps.</p>
+<section class="how">
+    <div class="card"><div class="n">1</div><h3>Choose a business</h3><p>Search or browse by category. Only businesses that deliver to your active address are shown.</p></div>
+    <div class="card"><div class="n">2</div><h3>Check out</h3><p>See exactly how your total is built: items, delivery fees and your voucher discount.</p></div>
+    <div class="card"><div class="n">3</div><h3>Track it</h3><p>Follow each part of your order until it arrives, then rate your rider and the business.</p></div>
+</section>
+
+<h2 class="section-title">Get started</h2>
+<p class="section-sub">Pick the role that fits you.</p>
+<div class="role-grid">
+    <div class="card role-card">
+        <div class="role-icon"><svg viewBox="0 0 24 24"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg></div>
+        <h3>Customer</h3>
+        <p>Browse local businesses and get your order delivered to your door.</p>
+        <div class="actions"><a class="btn" href="/Login?role=Customer">Log in</a><a class="btn btn-outline" href="/Register?role=Customer">Register</a></div>
+    </div>
+    <div class="card role-card">
+        <div class="role-icon"><svg viewBox="0 0 24 24"><path d="M3 9l1.5-5h15L21 9"/><path d="M4 9v11h16V9"/><path d="M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/><path d="M10 20v-6h4v6"/></svg></div>
+        <h3>Partner</h3>
+        <p>List your business, manage your products and track your sales.</p>
+        <div class="actions"><a class="btn" href="/Login?role=Partner">Log in</a><a class="btn btn-outline" href="/Register?role=Partner">Register</a></div>
+    </div>
+    <div class="card role-card">
+        <div class="role-icon"><svg viewBox="0 0 24 24"><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/></svg></div>
+        <h3>Rider</h3>
+        <p>Deliver orders in your zone and keep track of your earnings.</p>
+        <div class="actions"><a class="btn" href="/Login?role=Rider">Log in</a><a class="btn btn-outline" href="/Register?role=Rider">Register</a></div>
+    </div>
+    <div class="card role-card">
+        <div class="role-icon"><svg viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg></div>
+        <h3>Admin</h3>
+        <p>Manage businesses, zones and the health of the platform.</p>
+        <div class="actions"><a class="btn" href="/Login?role=Admin">Log in</a></div>
+    </div>
 </div>

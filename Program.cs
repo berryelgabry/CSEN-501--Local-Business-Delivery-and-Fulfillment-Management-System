@@ -10,6 +10,8 @@ builder.Services.AddSession(o =>
 builder.Services.AddSingleton<Db>();
 
 var app = builder.Build();
+app.UseExceptionHandler("/Error");
+app.UseStatusCodePagesWithReExecute("/Error", "?code={0}");
 app.UseStaticFiles();
 app.UseRouting();
 app.UseSession();

@@ -1,5 +1,5 @@
 @page
 @functions {
-    public IActionResult OnPost() { HttpContext.Session.Clear(); return RedirectToPage("/Index"); }
+    public IActionResult OnPost() { HttpContext.Session.Clear(); TempData["ok"] = "You have been logged out."; return RedirectToPage("/Index"); }
     public IActionResult OnGet() => RedirectToPage("/Index");
 }

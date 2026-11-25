@@ -5,6 +5,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>@ViewData["Title"] - Delivery Marketplace</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='%232b4c7e'/%3E%3C/svg%3E" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="~/css/site.css" />
 </head>
 <body>
@@ -23,15 +27,117 @@
         <form method="post" asp-page="/Logout"><button class="btn-link">Log out</button></form>
     }
 </header>
-@if (TempData["ok"] != null) { <div class="alert ok">@TempData["ok"]</div> }
-@if (TempData["err"] != null) { <div class="alert err">@TempData["err"]</div> }
+
+<div class="toasts" id="toasts" aria-live="polite">
+    @if (TempData["ok"] is string okMsg) { <div class="toast ok" role="status"><span>@okMsg</span><button type="button" class="toast-x" aria-label="Dismiss">&times;</button></div> }
+    @if (TempData["err"] is string errMsg) { <div class="toast err" role="alert"><span>@errMsg</span><button type="button" class="toast-x" aria-label="Dismiss">&times;</button></div> }
+</div>
+
 <main>@RenderBody()</main>
+<footer class="footer">&copy; @DateTime.Now.Year Delivery Marketplace &middot; Databases I project</footer>
+
+<dialog id="confirmDlg" class="dlg">
+    <h3 id="dlgTitle">Please confirm</h3>
+    <p id="dlgMsg"></p>
+    <div class="dlg-actions">
+        <button type="button" class="btn-outline" id="dlgCancel">Cancel</button>
+        <button type="button" id="dlgOk">Confirm</button>
+    </div>
+</dialog>
+
 <script>
-    // Confirm dialog: add data-confirm="message" to any <form>
-    document.addEventListener('submit', e => {
-        const m = e.target.dataset.confirm;
-        if (m && !confirm(m)) e.preventDefault();
+(function () {
+    // ---------- Toasts: window.toast("text", "ok" | "err") also works from any page script
+    var box = document.getElementById('toasts');
+    function dismiss(t) { t.classList.add('out'); setTimeout(function () { t.remove(); }, 220); }
+    function arm(t) {
+        var timer = setTimeout(function () { dismiss(t); }, t.classList.contains('err') ? 9000 : 4500);
+        t.querySelector('.toast-x').addEventListener('click', function () { clearTimeout(timer); dismiss(t); });
+    }
+    box.querySelectorAll('.toast').forEach(arm);
+    window.toast = function (msg, type) {
+        var t = document.createElement('div');
+        t.className = 'toast ' + (type || 'ok');
+        var s = document.createElement('span'); s.textContent = msg;
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'toast-x'; b.setAttribute('aria-label', 'Dismiss'); b.innerHTML = '&times;';
+        t.appendChild(s); t.appendChild(b); box.appendChild(t); arm(t);
+    };
+
+    // ---------- Confirm modal: add data-confirm="message" to any form.
+    var dlg = document.getElementById('confirmDlg'), pending = null;
+    document.addEventListener('submit', function (e) {
+        var f = e.target;
+        if (f.dataset.confirm && f.dataset.confirmed !== '1') {
+            e.preventDefault();
+            pending = { form: f, submitter: e.submitter };
+            document.getElementById('dlgTitle').textContent = f.dataset.confirmTitle || 'Please confirm';
+            document.getElementById('dlgMsg').textContent = f.dataset.confirm;
+            var ok = document.getElementById('dlgOk');
+            ok.textContent = f.dataset.confirmLabel || 'Confirm';
+            ok.className = f.hasAttribute('data-danger') ? 'btn-danger' : '';
+            dlg.showModal();
+            return;
+        }
+        var btns = f.querySelectorAll('button:not([type=button]), input[type=submit]');
+        setTimeout(function () { btns.forEach(function (b) { b.disabled = true; b.dataset.locked = '1'; }); }, 0);
+    }, true);
+    document.getElementById('dlgOk').addEventListener('click', function () {
+        var p = pending; dlg.close(); if (!p) return;
+        p.form.dataset.confirmed = '1';
+        p.form.requestSubmit(p.submitter || undefined);
     });
+    document.getElementById('dlgCancel').addEventListener('click', function () { pending = null; dlg.close(); });
+    window.addEventListener('pageshow', function (e) {   // coming back with the Back button
+        if (!e.persisted) return;
+        document.querySelectorAll('button[data-locked]').forEach(function (b) { b.disabled = false; delete b.dataset.locked; });
+        document.querySelectorAll('form[data-confirmed]').forEach(function (f) { delete f.dataset.confirmed; });
+    });
+
+    // ---------- Tables: add data-search and/or data-sort to a <table>
+    document.querySelectorAll('table[data-search]').forEach(function (t) {
+        var wrap = t.closest('.scroll') || t;
+        var tools = document.createElement('div'); tools.className = 'table-tools';
+        var inp = document.createElement('input'); inp.type = 'search'; inp.placeholder = 'Search…'; inp.setAttribute('aria-label', 'Search table');
+        tools.appendChild(inp);
+        var none = document.createElement('div'); none.className = 'empty'; none.hidden = true; none.textContent = 'No matches.';
+        wrap.before(tools); wrap.after(none);
+        inp.addEventListener('input', function () {
+            var q = inp.value.trim().toLowerCase(), shown = 0;
+            t.querySelectorAll('tr').forEach(function (r) {
+                if (!r.querySelector('td')) return;
+                var hit = r.textContent.toLowerCase().indexOf(q) > -1;
+                r.hidden = !hit; if (hit) shown++;
+            });
+            none.hidden = shown > 0;
+        });
+    });
+    document.querySelectorAll('table[data-sort]').forEach(function (t) {
+        var heads = t.querySelectorAll('th');
+        heads.forEach(function (th, i) {
+            if (!th.textContent.trim()) return;
+            th.classList.add('sortable');
+            th.addEventListener('click', function () {
+                var asc = th.getAttribute('aria-sort') !== 'ascending';
+                heads.forEach(function (h) { h.removeAttribute('aria-sort'); });
+                th.setAttribute('aria-sort', asc ? 'ascending' : 'descending');
+                var body = t.tBodies[0];
+                var rows = Array.from(body.querySelectorAll('tr')).filter(function (r) { return r.querySelector('td'); });
+                var key = function (r) {
+                    var s = (r.children[i] ? r.children[i].textContent : '').trim();
+                    if (/^-?[\d.,]+%?$/.test(s)) return parseFloat(s.replace(/,/g, ''));
+                    if (/^\d{1,2} [A-Za-z]{3} \d{4}$/.test(s)) return Date.parse(s);
+                    return s.toLowerCase();
+                };
+                rows.sort(function (a, b) {
+                    var x = key(a), y = key(b);
+                    var c = (typeof x === 'number' && typeof y === 'number') ? x - y : String(x).localeCompare(String(y));
+                    return asc ? c : -c;
+                });
+                rows.forEach(function (r) { body.appendChild(r); });
+            });
+        });
+    });
+})();
 </script>
 @await RenderSectionAsync("Scripts", required: false)
 </body>

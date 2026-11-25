@@ -4,14 +4,6 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Data.SqlClient;
 using System.Data;
 
-// ---------- DB access (everyone uses this) ----------
-// Exec:   procedures -> returns the return code
-//         int rc = db.Exec("Issue_Voucher", new { customer_id = 5, promo_code = "X", ... });
-// Scalar: functions returning one value
-// Query:  views / table functions -> list of rows
-//         db.Query("SELECT * FROM dbo.h_AdminProfile(@id)", new { id = UserId });
-// Property names of the anonymous object = parameter names (without @).
-// Dates: pass DateTime, not DateOnly.
 public class Db
 {
     private readonly string _cs;
@@ -66,7 +58,6 @@ public class Db
 }
 
 // ---------- Return-code messages (Table 3.1) ----------
-// Msg.For(rc, "Voucher issued.", (-2, "This promo code already exists. Choose another code."))
 public static class Msg
 {
     public static string For(int rc, string ok, params (int code, string text)[] custom)
@@ -96,10 +87,6 @@ public static class Val
     public static bool Card(string? s) => s != null && s.Length == 16 && s.All(char.IsDigit);
 }
 
-// ---------- Page guard ----------
-// Every protected page inherits this:
-//   public class IndexModel : GuardedPage { protected override string Role => "Customer"; ... }
-// Roles: "Admin", "Partner", "Rider", "Customer". UserId = the signed-in user (never typed by the user).
 public abstract class GuardedPage : PageModel
 {
     protected abstract string Role { get; }
@@ -107,12 +94,23 @@ public abstract class GuardedPage : PageModel
 
     public override void OnPageHandlerExecuting(PageHandlerExecutingContext context)
     {
-        if (HttpContext.Session.GetString("role") != Role)
-            context.Result = new RedirectToPageResult("/Index");
+                var current = HttpContext.Session.GetString("role");
+        if (current != Role)
+            {
+                if (current == null)
+                {
+                    TempData["err"] = "Please log in to continue. If you were signed in, your session may have expired.";
+                    context.Result = new RedirectToPageResult("/Index");
+                }
+                else
+                {
+                    TempData["err"] = "You do not have access to that page.";
+                    context.Result = new RedirectResult("/" + current);
+                }
+            }
         base.OnPageHandlerExecuting(context);
     }
 
-    // Shows a green or red message at the top of the next page
     protected void Flash(int rc, string ok, params (int, string)[] custom)
         => TempData[rc == 0 ? "ok" : "err"] = Msg.For(rc, ok, custom);
 }
