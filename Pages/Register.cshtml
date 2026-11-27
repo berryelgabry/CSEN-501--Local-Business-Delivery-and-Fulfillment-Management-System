@@ -1,0 +1,131 @@
+@page
+@inject Db db
+@functions {
+    static readonly string[] Roles = { "Partner", "Rider", "Customer" };
+    [BindProperty(SupportsGet = true)] public string? Role { get; set; }
+    [BindProperty] public string? FirstName { get; set; }
+    [BindProperty] public string? MiddleName { get; set; }
+    [BindProperty] public string? LastName { get; set; }
+    [BindProperty] public string? Username { get; set; }
+    [BindProperty] public string? Password { get; set; }
+    [BindProperty] public string? Email { get; set; }
+    [BindProperty] public string? Phone { get; set; }
+    [BindProperty] public DateTime? Dob { get; set; }
+    [BindProperty] public string? VehicleType { get; set; }
+    [BindProperty] public string? PlateNo { get; set; }
+    [BindProperty] public string? LicenseNo { get; set; }
+    [BindProperty] public int? ZoneId { get; set; }
+    public string? Error;
+    public List<Dictionary<string, object?>> Zones = new();
+
+    public IActionResult OnGet()
+    {
+        if (!Roles.Contains(Role)) return RedirectToPage("/Index");
+        LoadZones(); return Page();
+    }
+
+    void LoadZones() => Zones = db.Query("SELECT zone_id, zone_name, delivery_fee FROM dbo.h_ZoneList");
+
+    public IActionResult OnPost()
+    {
+        if (!Roles.Contains(Role)) return RedirectToPage("/Index");
+        LoadZones();
+
+        if (string.IsNullOrWhiteSpace(FirstName) || string.IsNullOrWhiteSpace(LastName) ||
+            string.IsNullOrWhiteSpace(Username) || string.IsNullOrEmpty(Password) ||
+            string.IsNullOrWhiteSpace(Email) || Dob == null)
+        { Error = "Fill in all required fields."; return Page(); }
+        if (!Val.Phone(Phone)) { Error = "Phone number must be exactly 11 digits."; return Page(); }
+        if (Dob > DateTime.Today) { Error = "Birth date cannot be in the future."; return Page(); }
+
+        int rc;
+        if (Role == "Rider")
+        {
+            if (string.IsNullOrWhiteSpace(VehicleType) || string.IsNullOrWhiteSpace(PlateNo) ||
+                string.IsNullOrWhiteSpace(LicenseNo) || ZoneId == null)
+            { Error = "Fill in the vehicle type, plate, license and zone."; return Page(); }
+            rc = db.Exec("Rider_Register", new {
+                first_name = FirstName, middle_name = MiddleName, last_name = LastName,
+                username = Username, password = Password, email = Email, phone = Phone, dob = Dob,
+                vehicle_type = VehicleType, plate_no = PlateNo, license_no = LicenseNo, zone_id = ZoneId });
+        }
+        else
+        {
+            rc = db.Exec(Role + "_Register", new {
+                first_name = FirstName, middle_name = MiddleName, last_name = LastName,
+                username = Username, password = Password, email = Email, phone = Phone, dob = Dob });
+        }
+
+        if (rc != 0)
+        {
+            Error = Msg.For(rc, "",
+                (-1, "Some information is invalid. Check the required fields, the 11-digit phone and the birth date."),
+                (-2, Role == "Rider"
+                    ? "This username, email, plate or license number is already registered. Use different ones."
+                    : "This username or email is already used. Choose another."));
+            return Page();
+        }
+        TempData["ok"] = "Account created. You can log in now.";
+        return Redirect("/Login?role=" + Role);
+    }
+}
+@{ ViewData["Title"] = Role + " registration"; }
+<div class="auth auth-single">
+    <section class="auth-main">
+        <a class="auth-back" href="/">&larr; Back</a>
+        <h1>Create your @Role?.ToLower() account</h1>
+        <p class="sub">It takes less than a minute.</p>
+
+        @if (Error != null) { <div class="alert err">@Error</div> }
+
+        <form method="post">
+            <div class="form-section" style="margin-top:0">Personal details</div>
+            <div class="field-row">
+                <div><label>First name</label><input name="FirstName" value="@FirstName" required maxlength="30" autocomplete="given-name" autofocus /></div>
+                <div><label>Last name</label><input name="LastName" value="@LastName" required maxlength="30" autocomplete="family-name" /></div>
+            </div>
+            <label>Middle name <span class="muted">(optional)</span></label>
+            <input name="MiddleName" value="@MiddleName" maxlength="30" />
+            <div class="field-row">
+                <div><label>Date of birth</label><input name="Dob" type="date" value="@(Dob?.ToString("yyyy-MM-dd"))" required max="@DateTime.Today.ToString("yyyy-MM-dd")" /></div>
+                <div><label>Phone (11 digits)</label><input name="Phone" value="@Phone" required pattern="[0-9]{11}" maxlength="11" inputmode="numeric" title="11 digits" autocomplete="tel" /></div>
+            </div>
+
+            <div class="form-section">Account</div>
+            <div class="field-row">
+                <div><label>Username</label><input name="Username" value="@Username" required maxlength="30" autocomplete="username" /></div>
+                <div><label>Email</label><input name="Email" type="email" value="@Email" required maxlength="100" autocomplete="email" /></div>
+            </div>
+            <label>Password</label>
+            <div class="pw">
+                <input name="Password" type="password" required maxlength="30" autocomplete="new-password" />
+                <button type="button" onclick="var i=this.previousElementSibling,s=i.type==='password';i.type=s?'text':'password';this.textContent=s?'Hide':'Show'">Show</button>
+            </div>
+
+            @if (Role == "Rider")
+            {
+                <div class="form-section">Vehicle and zone</div>
+                <div class="field-row">
+                    <div><label>Vehicle type</label><input name="VehicleType" value="@VehicleType" required maxlength="30" placeholder="e.g. Motorbike" /></div>
+                    <div><label>Plate number</label><input name="PlateNo" value="@PlateNo" required maxlength="15" /></div>
+                </div>
+                <div class="field-row">
+                    <div><label>License number</label><input name="LicenseNo" value="@LicenseNo" required maxlength="20" /></div>
+                    <div>
+                        <label>Zone</label>
+                        <select name="ZoneId" required>
+                            <option value="">Choose a zone</option>
+                            @foreach (var z in Zones)
+                            {
+                                <option value="@z["zone_id"]" selected="@(ZoneId == (int)z["zone_id"]!)">@z["zone_name"] (fee @z["delivery_fee"])</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+            }
+
+            <button class="btn-block">Create account</button>
+        </form>
+        <p class="auth-foot">Already have an account? <a href="/Login?role=@Role">Log in</a></p>
+    </section>
+</div>

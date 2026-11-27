@@ -1,0 +1,96 @@
+@page
+@inject Db db
+@functions {
+    static readonly string[] Roles = { "Admin", "Partner", "Rider", "Customer" };
+    [BindProperty(SupportsGet = true)] public string? Role { get; set; }
+    [BindProperty] public string? Username { get; set; }
+    [BindProperty] public string? Password { get; set; }
+    public string? Error;
+
+    public IActionResult OnGet() => Roles.Contains(Role) ? Page() : RedirectToPage("/Index");
+
+    public IActionResult OnPost()
+    {
+        if (!Roles.Contains(Role)) return RedirectToPage("/Index");
+        var u = (Username ?? "").Trim();
+        if (u == "" || string.IsNullOrEmpty(Password)) { Error = "Enter your username and password."; return Page(); }
+
+        // Role is whitelisted above, so building the function name is safe
+        var ok = db.Scalar($"SELECT dbo.{Role}LoginValidation(@u, @p)", new { u, p = Password }) is true;
+        if (!ok) { Error = "Wrong username or password."; return Page(); }
+
+        var id = Convert.ToInt32(db.Scalar("SELECT dbo.h_GetUserId(@u)", new { u }));
+        HttpContext.Session.SetInt32("userId", id);
+        HttpContext.Session.SetString("role", Role!);
+        return Redirect("/" + Role);
+    }
+
+    static string Icon(string? r) => r switch
+    {
+        "Customer" => "<path d=\"M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z\"/><path d=\"M3 6h18\"/><path d=\"M16 10a4 4 0 0 1-8 0\"/>",
+        "Partner" => "<path d=\"M3 9l1.5-5h15L21 9\"/><path d=\"M4 9v11h16V9\"/><path d=\"M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0\"/><path d=\"M10 20v-6h4v6\"/>",
+        "Rider" => "<circle cx=\"18.5\" cy=\"17.5\" r=\"3.5\"/><circle cx=\"5.5\" cy=\"17.5\" r=\"3.5\"/><circle cx=\"15\" cy=\"5\" r=\"1\"/><path d=\"M12 17.5V14l-3-3 4-3 2 3h2\"/>",
+        _ => "<path d=\"M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z\"/>"
+    };
+
+    static (string, string, string[]) Info(string? r) => r switch
+    {
+        "Customer" => ("Welcome back.", "Pick up where you left off and get your next order on its way.",
+                       new[] { "Track every delivery live", "Pay with wallet, card or cash", "Reorder your favorites in one tap" }),
+        "Partner" => ("Your business, in one place.", "Manage your products, promotions and see how customers rate you.",
+                      new[] { "Update your menu and hours anytime", "Set discounts on your products", "See your sales by product" }),
+        "Rider" => ("Ready to ride?", "See your active deliveries and what to do next.",
+                    new[] { "Switch your availability on or off", "Mark pickups and deliveries as you go", "Track your earnings and ratings" }),
+        _ => ("Keep the platform running.", "Approve businesses, manage zones and watch the health of the platform.",
+              new[] { "Approve and moderate businesses", "Manage zones and delivery fees", "Platform insights at a glance" })
+    };
+}
+@{
+    ViewData["Title"] = Role + " login";
+    var info = Info(Role);
+}
+<div class="auth">
+    <aside class="auth-side">
+        <a class="brand-mark" href="/">Delivery Marketplace</a>
+        <div>
+            <h2>@info.Item1</h2>
+            <p>@info.Item2</p>
+        </div>
+        <svg class="route" viewBox="0 0 320 110" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M12 90 C 80 90, 70 20, 150 30 S 240 95, 300 24" stroke-dasharray="2 8" />
+            <circle cx="12" cy="90" r="6" fill="currentColor" stroke="none" />
+            <circle cx="300" cy="24" r="9" />
+            <circle cx="300" cy="24" r="3" fill="currentColor" stroke="none" />
+        </svg>
+    </aside>
+
+    <section class="auth-main">
+        <a class="auth-back" href="/">&larr; Back</a>
+        <h1>@Role login</h1>
+        <p class="sub">Enter your details to continue.</p>
+
+        @if (Error != null) { <div class="alert err">@Error</div> }
+
+        <form method="post">
+            <label>Username</label>
+            <input name="Username" value="@Username" required maxlength="30" autocomplete="username" autofocus />
+
+            <label>Password</label>
+            <div class="pw">
+                <input name="Password" type="password" required maxlength="30" autocomplete="current-password" />
+                <button type="button" onclick="var i=this.previousElementSibling,s=i.type==='password';i.type=s?'text':'password';this.textContent=s?'Hide':'Show'">Show</button>
+            </div>
+
+            <button class="btn-block">Log in</button>
+        </form>
+
+        @if (Role != "Admin")
+        {
+            <p class="auth-foot">No account yet? <a href="/Register?role=@Role">Register</a></p>
+        }
+        else
+        {
+            <p class="auth-foot">Admin accounts are created by a Super Admin.</p>
+        }
+    </section>
+</div>

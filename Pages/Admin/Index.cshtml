@@ -1,0 +1,48 @@
+@page
+@inject Db db
+@model IndexModel
+@functions {
+    public class IndexModel : GuardedPage
+    {
+        readonly Db _db;
+        public IndexModel(Db db) { _db = db; }
+        protected override string Role => "Admin";
+        public Dictionary<string, object?> Me = new();
+        public bool IsSuper => (Me.GetValueOrDefault("role") as string) == "Super Admin";
+        public void OnGet() =>
+            Me = _db.Query("SELECT * FROM dbo.h_AdminProfile(@id)", new { id = UserId }).FirstOrDefault() ?? new();
+    }
+}
+@{
+    ViewData["Title"] = "Admin home";
+    var fullName = Model.Me.GetValueOrDefault("admin_name") as string ?? "";
+    var firstName = fullName.Split(' ')[0];
+    var zone = Model.Me.GetValueOrDefault("zone_name") as string;
+}
+
+<header class="page-head">
+    <span class="eyebrow">Admin console</span>
+    <h1>Welcome back, @firstName</h1>
+    <div class="chips">
+        <span class="chip">Role <b>@Model.Me.GetValueOrDefault("role")</b></span>
+        @if (zone != null) { <span class="chip">Zone <b>@zone</b></span> }
+    </div>
+</header>
+
+
+<div class="section-label">Customers</div>
+<div class="tiles">
+    <a class="tile" asp-page="/Admin/Vouchers">
+        <div class="role-icon"><svg viewBox="0 0 24 24"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2"/><path d="M13 11v2"/><path d="M13 17v2"/></svg></div>
+        <h3>Vouchers</h3>
+        <p>Issue a voucher to a customer and see all active vouchers.</p>
+        <span class="go">Open</span>
+    </a>
+    <a class="tile" asp-page="/Admin/Blacklist">
+        <div class="role-icon"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="17" x2="22" y1="8" y2="13"/><line x1="22" x2="17" y1="8" y2="13"/></svg></div>
+        <h3>Blacklist</h3>
+        <p>Block a customer from checking out, or lift a blacklist you set.</p>
+        <span class="go">Open</span>
+    </a>
+</div>
+

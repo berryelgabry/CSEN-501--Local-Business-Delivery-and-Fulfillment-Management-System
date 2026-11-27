@@ -1,0 +1,115 @@
+@page
+@model BlacklistModel
+@functions {
+    public class BlacklistModel : GuardedPage
+    {
+        readonly Db _db;
+        public BlacklistModel(Db db) { _db = db; }
+        protected override string Role => "Admin";
+        public List<Dictionary<string, object?>> Customers = new(), Blacklisted = new();
+
+        [BindProperty] public int? CustomerId { get; set; }
+        [BindProperty] public string? Reason { get; set; }
+
+        void Load()
+        {
+            Customers = _db.Query("SELECT customer_id, customer_name, username, active_zone FROM dbo.h_CustomerList WHERE account_status = 'Active' ORDER BY customer_name");
+            Blacklisted = _db.Query("SELECT customer_id, customer_name, reason, admin_id, blacklisted_by FROM h_BlacklistedCustomers");
+        }
+
+        public void OnGet() => Load();
+
+        string NameOf(int? id) => _db.Scalar("SELECT first_name + ' ' + last_name FROM Users WHERE user_id = @id", new { id })?.ToString() ?? "the customer";
+
+        public IActionResult OnPostBlacklist()
+        {
+            Load();
+            if (CustomerId == null || string.IsNullOrWhiteSpace(Reason))
+            { TempData["err"] = "Choose a customer and write the reason for the blacklist."; return Page(); }
+
+            int rc = _db.Exec("Blacklist_Customer", new { customer_id = CustomerId, admin_id = UserId, reason = Reason!.Trim() });
+            if (rc == 0) { Flash(rc, $"{NameOf(CustomerId)} was blacklisted."); return RedirectToPage(); }
+
+            Flash(rc, "",
+                (-1, "Choose a valid customer and write a reason."),
+                (-3, "You cannot blacklist this customer. A Zone Admin can only manage customers in their own zone."),
+                (-4, "This customer is already blacklisted."));
+            return Page();
+        }
+
+        public IActionResult OnPostLift(int customerId)
+        {
+            int rc = _db.Exec("Lift_Customer_Blacklist", new { customer_id = customerId, admin_id = UserId });
+            Flash(rc, $"The blacklist on {NameOf(customerId)} was lifted.",
+                (-3, "Only the admin who blacklisted this customer can lift it."),
+                (-4, "This customer is not blacklisted."));
+            return RedirectToPage();
+        }
+    }
+}
+@{ ViewData["Title"] = "Blacklist"; }
+
+<a class="auth-back" asp-page="/Admin/Index">&larr; Admin home</a>
+<header class="page-head" style="margin-bottom:24px">
+    <h1>Blacklist</h1>
+    <p class="sub">Block customers who should not be able to check out, and lift the blocks you set.</p>
+</header>
+
+<div class="split">
+    <div class="card">
+        <h2 class="form-title">Blacklist a customer</h2>
+        <div class="callout">
+            Their orders that were not picked up are cancelled and refunded to their wallet, their unused vouchers are deleted, and they cannot check out.
+        </div>
+        <form method="post" asp-page-handler="Blacklist" data-danger data-confirm-title="Blacklist this customer?" data-confirm-label="Blacklist"
+              data-confirm="This will blacklist the customer. Their orders that were not picked up are cancelled and refunded to the wallet, their unused vouchers are deleted, and they cannot check out. Continue?">
+            <label>Customer</label>
+            <select name="CustomerId" required>
+                <option value="">Choose a customer</option>
+                @foreach (var c in Model.Customers)
+                {
+                    <option value="@c["customer_id"]" selected="@(Model.CustomerId == (int)c["customer_id"]!)">@c["customer_name"] (@c["username"]@(c["active_zone"] != null ? ", " + c["active_zone"] : ""))</option>
+                }
+            </select>
+
+            <label>Reason</label>
+            <textarea name="Reason" rows="3" maxlength="255" required placeholder="Why is this customer being blacklisted?">@Model.Reason</textarea>
+
+            <button class="btn-block btn-danger">Blacklist customer</button>
+        </form>
+    </div>
+
+    <div class="panel">
+        <div class="panel-head"><h2>Blacklisted customers</h2><span class="count">@Model.Blacklisted.Count</span></div>
+        @if (!Model.Blacklisted.Any())
+        {
+            <div class="empty">No blacklisted customers.</div>
+        }
+        else
+        {
+            <div class="scroll">
+                <table data-search data-sort>
+                    <tr><th>Customer</th><th>Reason</th><th>Blacklisted by</th><th></th></tr>
+                    @foreach (var b in Model.Blacklisted)
+                    {
+                        <tr>
+                            <td><b>@b["customer_name"]</b></td>
+                            <td>@b["reason"]</td>
+                            <td>@b["blacklisted_by"]</td>
+                            <td style="text-align:right">
+                                @if ((int)b["admin_id"]! == Model.UserId)
+                                {
+                                    <form method="post" asp-page-handler="Lift" asp-route-customerId="@b["customer_id"]"
+                                          data-confirm="@($"This will let {b["customer_name"]} check out again. Continue?")">
+                                        <button class="btn-outline btn-sm">Lift</button>
+                                    </form>
+                                }
+                                else { <span class="muted" style="font-size:.82rem">Only @b["blacklisted_by"] can lift</span> }
+                            </td>
+                        </tr>
+                    }
+                </table>
+            </div>
+        }
+    </div>
+</div>

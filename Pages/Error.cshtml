@@ -1,0 +1,15 @@
+﻿@page
+@functions {
+    [BindProperty(SupportsGet = true)] public int? Code { get; set; }
+}
+@{
+    var notFound = Code == 404;
+    ViewData["Title"] = notFound ? "Page not found" : "Something went wrong";
+    var role = HttpContext.Session.GetString("role");
+}
+<div class="empty-state">
+    <div class="big">@(notFound ? "404" : "Oops")</div>
+    <h1>@(notFound ? "We could not find that page" : "Something went wrong")</h1>
+    <p>@(notFound ? "The page does not exist or was moved. Use the menu to get back on track." : "That did not work. Try again in a moment. If it keeps happening, tell the person running the platform.")</p>
+    <a class="btn" href="@(role != null ? "/" + role : "/")">@(role != null ? "Go to my home" : "Go to the start page")</a>
+</div>
